@@ -15,7 +15,6 @@ from PySide6.QtCore import QDateTime, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
-    QComboBox,
     QDateTimeEdit,
     QFileDialog,
     QFrame,
@@ -50,6 +49,7 @@ from quiz_reporter.quiz.grading import (
 )
 from quiz_reporter.quiz.prompts import bank_text, completion_request, rows_from_text
 from quiz_reporter.quiz.responses import KST, FormResponses, read_form_responses
+from quiz_reporter.ui.combo_box import ComboBox
 from quiz_reporter.ui.theme import set_role
 
 # The last two cutoff choices: every answer, or a time the teacher types.
@@ -177,7 +177,7 @@ class QuizPage(QWidget):
         cutoff_row = QHBoxLayout()
         cutoff_label = QLabel("채점할 응답", panel)
         cutoff_label.setMinimumWidth(70)
-        self.cutoff_combo = QComboBox(panel)
+        self.cutoff_combo = ComboBox(panel)
         self.cutoff_combo.setMinimumWidth(300)
         # Typed only: the arrows stepped the year first, which was never what anyone wanted.
         self.cutoff_edit = QDateTimeEdit(panel)

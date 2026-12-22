@@ -123,6 +123,8 @@ def stylesheet() -> str:
             border: 1px solid {t.border}; border-radius: 6px; padding: 4px 6px;
             selection-background-color: {t.primary}; selection-color: {t.on_accent};
         }}
+        /* No native frame around the arrow (ComboBox draws it), and room for the popup's text. */
+        QComboBox::drop-down {{ border: 0; width: 28px; }}
         QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDateTimeEdit:focus,
         QPlainTextEdit:focus {{ border: 2px solid {t.primary}; padding: 3px 5px; }}
 
@@ -233,6 +235,17 @@ def stylesheet() -> str:
             background: {t.window}; color: {t.text}; border: 0;
             border-bottom: 1px solid {t.border}; padding: 8px 10px; font-weight: 600;
         }}
+
+        /* ---- scroll bars: a plain rounded handle, no arrow buttons ---- */
+        QScrollBar {{ background: transparent; border: 0; margin: 0; }}
+        QScrollBar:vertical {{ width: 12px; }}
+        QScrollBar:horizontal {{ height: 12px; }}
+        QScrollBar::handle {{ background: {t.disabled}; border-radius: 4px; margin: 2px; }}
+        QScrollBar::handle:vertical {{ min-height: 36px; }}
+        QScrollBar::handle:horizontal {{ min-width: 36px; }}
+        QScrollBar::handle:hover, QScrollBar::handle:pressed {{ background: {t.muted}; }}
+        QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: 0; }}
+        QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
         /* ---- quiz page (step cards) ---- */
         QLabel#quizStepNumber {{
