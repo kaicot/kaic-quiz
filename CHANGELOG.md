@@ -5,6 +5,10 @@
 
 ## [미배포]
 
+## [1.2.1] - 2026-12-23
+
+자료 형식은 1 그대로입니다.
+
 ### 고침
 
 - 리포트나 채점결과 엑셀이 지워진 퀴즈는 '고쳐서 다시 만들기'에서 바꾼 것이 없어도 다시 만들 수 있음(전에는
@@ -102,7 +106,8 @@
   라이선스 고지(`THIRD_PARTY_NOTICES.txt`)
 - 라이선스: PolyForm Noncommercial 1.0.0(비상업적 이용만 허락)
 
-[미배포]: https://github.com/kaicot/kaic-quiz/compare/v1.2.0...HEAD
+[미배포]: https://github.com/kaicot/kaic-quiz/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/kaicot/kaic-quiz/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/kaicot/kaic-quiz/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/kaicot/kaic-quiz/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/kaicot/kaic-quiz/compare/v1.0.0...v1.0.1

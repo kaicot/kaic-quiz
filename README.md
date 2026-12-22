@@ -43,11 +43,11 @@ Windows 10(1809 이상)·11, 64비트에서 씁니다(검증은 Windows 11에서
 
 **처음 실행할 때 "Windows의 PC 보호" 창이 뜰 수 있습니다.** 이 프로그램은 유료 코드 서명을 하지 않아서
 Windows가 처음 보는 프로그램으로 경고합니다. **추가 정보 → 실행**을 누르면 됩니다. 받은 파일이 온전한지는
-명령 프롬프트에서 `certutil -hashfile Quiz-Reporter-v1.2.0-windows.zip SHA256`으로 확인해 릴리즈의
+명령 프롬프트에서 `certutil -hashfile Quiz-Reporter-v1.2.1-windows.zip SHA256`으로 확인해 릴리즈의
 `.sha256` 파일 값과 비교할 수 있습니다.
 
 ```text
-D:\퀴즈리포터\Quiz-Reporter-v1.2.0\
+D:\퀴즈리포터\Quiz-Reporter-v1.2.1\
 ├─ Quiz Reporter.exe
 ├─ _internal\                 프로그램 부품(지우지 마세요)
 ├─ LICENSE.md                 이 프로그램의 라이선스
