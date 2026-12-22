@@ -11,7 +11,7 @@ import os
 import secrets
 import shutil
 import stat
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -30,6 +30,7 @@ from quiz_reporter.quiz.pipeline import Graded, grade
 from quiz_reporter.quiz.responses import KST, FormResponses, read_form_responses
 from quiz_reporter.quiz.result_book import RESULT_FILENAME, result_workbook_bytes
 from quiz_reporter.quiz.students import GradedQuiz, safe_filename
+from quiz_reporter.storage.list_order import ListOrder
 from quiz_reporter.storage.quiz_info import (
     BANK_FILENAME,
     FORM_ORDER,
@@ -64,6 +65,21 @@ class QuizEntry:
     path: Path
     info: QuizInfo | None
     problem: str = ""
+
+
+def sort_entries(entries: Iterable[QuizEntry], order: ListOrder) -> tuple[QuizEntry, ...]:
+    """Newest first by the chosen time (equal days: latest grading); unreadable folders last."""
+    readable: list[tuple[QuizInfo, QuizEntry]] = []
+    broken: list[QuizEntry] = []
+    for entry in entries:
+        if entry.info is None:
+            broken.append(entry)
+        else:
+            readable.append((entry.info, entry))
+    readable.sort(key=lambda pair: (pair[0].graded_at, pair[1].folder), reverse=True)
+    if order is ListOrder.QUIZ_DAY:
+        readable.sort(key=lambda pair: pair[0].quiz_day, reverse=True)
+    return (*(entry for _, entry in readable), *broken)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +175,7 @@ class QuizStore:
     # ----- reading -------------------------------------------------------------------------
 
     def list_quizzes(self) -> tuple[QuizEntry, ...]:
-        """Latest quiz day first (then latest grading); unreadable folders come last."""
+        """Latest quiz day first; the pages put them in the order the user chose."""
         return self._entries(self._paths.data_dir)
 
     def list_trash(self) -> tuple[QuizEntry, ...]:
@@ -181,18 +197,7 @@ class QuizStore:
                 )
             else:
                 entries.append(QuizEntry(path.name, path, read.value))
-        readable = sorted(
-            (entry for entry in entries if entry.info is not None),
-            key=lambda entry: (
-                (entry.info.quiz_day, entry.info.created_at)
-                if entry.info
-                else (_now().date(), _now()),
-                entry.folder,
-            ),
-            reverse=True,
-        )
-        broken = [entry for entry in entries if entry.info is None]
-        return tuple(readable + broken)
+        return sort_entries(entries, ListOrder.QUIZ_DAY)
 
     def open(self, folder: str) -> Result[OpenedQuiz]:
         """Read a saved quiz and grade it again from its originals."""

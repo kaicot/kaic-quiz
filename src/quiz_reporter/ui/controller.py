@@ -21,10 +21,17 @@ from quiz_reporter.infrastructure.update_check import (
 )
 from quiz_reporter.quiz.bank import problems_text
 from quiz_reporter.quiz.form_page import fetch_form_page
-from quiz_reporter.startup import StartupState, load_update_preferences, save_update_preferences
+from quiz_reporter.startup import (
+    StartupState,
+    load_list_order,
+    load_update_preferences,
+    save_list_order,
+    save_update_preferences,
+)
 from quiz_reporter.storage.data_import import ImportProgress, ImportSummary, import_previous_install
+from quiz_reporter.storage.list_order import ListOrder
 from quiz_reporter.storage.quiz_info import REPORT_DIRNAME
-from quiz_reporter.storage.quiz_store import QuizEntry, QuizStore
+from quiz_reporter.storage.quiz_store import QuizEntry, QuizStore, sort_entries
 from quiz_reporter.ui.bank_dialog import BankDialog
 from quiz_reporter.ui.help_content import PAGE_SECTIONS
 from quiz_reporter.ui.help_dialog import HelpDialog
@@ -78,6 +85,8 @@ class AppController(QObject):
         self.runner = TaskRunner(self)
         self.network = TaskRunner(self)
         self.prefs = load_update_preferences(state.paths)
+        self.order = load_list_order(state.paths)
+        window.quiz_list_page.set_order(self.order)
         self.release: ReleaseInfo | None = None
         self.help_dialog: HelpDialog | None = None
         self._import_relay = _ImportRelay(self)
@@ -105,6 +114,7 @@ class AppController(QObject):
         listing.rebuild_requested.connect(self.rebuild)
         listing.delete_requested.connect(self.delete)
         listing.trash_requested.connect(self.show_trash)
+        listing.order_changed.connect(self.set_order)
         settings.open_data_requested.connect(self.open_data_folder)
         settings.update_toggled.connect(self.set_update_enabled)
         settings.check_now_requested.connect(lambda: self.check_for_update(manual=True))
@@ -121,10 +131,17 @@ class AppController(QObject):
     # ----- lists ---------------------------------------------------------------------------
 
     def refresh(self) -> tuple[QuizEntry, ...]:
-        entries = self.store.list_quizzes()
+        entries = sort_entries(self.store.list_quizzes(), self.order)
         self.window.home_page.set_entries(entries)
         self.window.quiz_list_page.set_entries(entries)
         return entries
+
+    def set_order(self, order: ListOrder) -> None:
+        """Sort every list this way, now and at the next start."""
+        self.order = order
+        if self.state.writable and not save_list_order(self.state.paths, order):
+            self.window.show_status("정렬 순서를 저장하지 못했습니다.", "warning")
+        self.refresh()
 
     def _busy(self, busy: bool) -> None:
         self.window.quiz_page.set_busy(busy)
@@ -307,7 +324,7 @@ class AppController(QObject):
         self.refresh()
 
     def show_trash(self) -> None:
-        dialog = TrashDialog(self.store, self.window)
+        dialog = TrashDialog(self.store, self.window, order=self.order)
         dialog.set_write_enabled(self.state.writable and not self.runner.busy)
         dialog.changed.connect(self.refresh)
         dialog.exec()

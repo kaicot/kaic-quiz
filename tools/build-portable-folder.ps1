@@ -104,7 +104,7 @@ Copy-Item -LiteralPath $licenseFile -Destination (Join-Path $stageFolder 'LICENS
 Copy-Item -LiteralPath $noticeFile -Destination (Join-Path $stageFolder 'THIRD_PARTY_NOTICES.txt')
 
 # A release folder is never a place where the program ran; nothing may be a link either.
-foreach ($runtimeName in @('Data', 'logs', 'update.json', '.quiz-reporter.lock')) {
+foreach ($runtimeName in @('Data', 'logs', 'update.json', 'config.json', '.quiz-reporter.lock')) {
     if (Test-Path -LiteralPath (Join-Path $stageFolder $runtimeName)) { Fail "the staged folder contains runtime data: $runtimeName" }
 }
 $linked = Get-ChildItem -LiteralPath $stageFolder -Recurse -Force |

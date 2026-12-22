@@ -38,6 +38,19 @@ def test_quiz_list_table_has_room(themed, qtbot):
     _check(page.table)
 
 
+def test_an_open_combo_shows_whole_choices(themed, qtbot):
+    page = QuizListPage()
+    qtbot.addWidget(page)
+    combo = page.order_combo
+    combo.show()
+    page.show()
+    combo.showPopup()
+    QApplication.processEvents()
+
+    assert combo.view().viewport().width() >= combo.view().sizeHintForColumn(0)
+    combo.hidePopup()
+
+
 def test_trash_table_has_room(themed, qtbot, tmp_path):
     from quiz_reporter.infrastructure.paths import ManagedPaths
     from quiz_reporter.storage.quiz_store import QuizStore

@@ -28,9 +28,12 @@ def when_text(info: QuizInfo) -> str:
     return f"{day:%Y-%m-%d}({_WEEKDAYS[day.weekday()]})"
 
 
+def graded_at_text(info: QuizInfo) -> str:
+    return f"{info.graded_at.astimezone(KST):%Y-%m-%d %H:%M}"
+
+
 def graded_text(info: QuizInfo) -> str:
-    moment = info.graded_at.astimezone(KST)
-    return f"채점: {moment:%Y-%m-%d %H:%M}"
+    return f"채점: {graded_at_text(info)}"
 
 
 def score_text(info: QuizInfo) -> str:
@@ -165,7 +168,7 @@ class HomePage(QWidget):
         self.set_entries(())
 
     def set_entries(self, entries: tuple[QuizEntry, ...]) -> None:
-        """The newest quizzes as cards; with no quiz folder at all, the getting-started box."""
+        """The first quizzes as cards, in the given order; with no quiz folder at all, the getting-started box."""
         for tile in self.tiles:
             self.grid.removeWidget(tile)
             tile.hide()
@@ -200,4 +203,4 @@ class HomePage(QWidget):
         self.import_button.setEnabled(enabled)
 
 
-__all__ = ["HomePage", "QuizTile", "graded_text", "score_text", "when_text"]
+__all__ = ["HomePage", "QuizTile", "graded_at_text", "graded_text", "score_text", "when_text"]

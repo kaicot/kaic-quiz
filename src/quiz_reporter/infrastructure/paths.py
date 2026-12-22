@@ -16,6 +16,7 @@ _DATA_NAME = "Data"
 _TRASH_NAME = "_휴지통"
 _LOGS_NAME = "logs"
 _UPDATE_PREFS_NAME = "update.json"
+_CONFIG_NAME = "config.json"
 _RESERVED_WINDOWS_NAMES = {
     "CON",
     "PRN",
@@ -119,6 +120,10 @@ class ManagedPaths:
     def update_prefs_path(self) -> Path:
         return self.root / _UPDATE_PREFS_NAME
 
+    @property
+    def config_path(self) -> Path:
+        return self.root / _CONFIG_NAME
+
     def data_target(self) -> Result[Path]:
         return self._contained(self.data_dir)
 
@@ -182,6 +187,7 @@ class ManagedPaths:
                 self.data_dir,
                 self.logs_dir,
                 self.update_prefs_path,
+                self.config_path,
             )
             if path.exists()
         )

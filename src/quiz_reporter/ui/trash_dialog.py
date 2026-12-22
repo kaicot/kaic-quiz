@@ -20,8 +20,9 @@ from PySide6.QtWidgets import (
 )
 
 from quiz_reporter.errors import Err, Result
-from quiz_reporter.storage.quiz_store import QuizEntry, QuizStore
-from quiz_reporter.ui.home_page import when_text
+from quiz_reporter.storage.list_order import ListOrder
+from quiz_reporter.storage.quiz_store import QuizEntry, QuizStore, sort_entries
+from quiz_reporter.ui.home_page import graded_text, when_text
 
 TRASH_COLUMNS = ("퀴즈명", "퀴즈 날짜", "인원", "폴더")
 HINT_TEXT = (
@@ -41,9 +42,16 @@ class TrashDialog(QDialog):
     # Emitted after a restore or purge that changed something, so the main window reloads.
     changed = Signal()
 
-    def __init__(self, store: QuizStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: QuizStore,
+        parent: QWidget | None = None,
+        *,
+        order: ListOrder = ListOrder.GRADED,
+    ) -> None:
         super().__init__(parent)
         self._store = store
+        self._order = order
         self._entries: tuple[QuizEntry, ...] = ()
         self._write_enabled = True
         self.setObjectName("trashDialog")
@@ -103,7 +111,7 @@ class TrashDialog(QDialog):
 
     def refresh(self) -> None:
         """Reload the trash from the store; this clears the selection."""
-        self._entries = self._store.list_trash()
+        self._entries = sort_entries(self._store.list_trash(), self._order)
         self.table.setRowCount(0)
         self.table.setRowCount(len(self._entries))
         for row, entry in enumerate(self._entries):
@@ -143,7 +151,7 @@ class TrashDialog(QDialog):
         for column, value in enumerate(values):
             item = QTableWidgetItem(value)
             # The reason a folder can't be read shows on hover over its row.
-            item.setToolTip(entry.problem)
+            item.setToolTip(graded_text(info) if info and column == 1 else entry.problem)
             if column == 2:
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(row, column, item)

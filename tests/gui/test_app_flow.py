@@ -14,6 +14,7 @@ from quiz_reporter.infrastructure.paths import ManagedPaths
 from quiz_reporter.infrastructure.update_check import ReleaseInfo
 from quiz_reporter.quiz.prompts import bank_text
 from quiz_reporter.startup import StartupState, load_update_preferences, prepare
+from quiz_reporter.storage.list_order import ListOrder
 from quiz_reporter.storage.quiz_info import INFO_FILENAME
 from quiz_reporter.storage.quiz_store import QuizStore
 from quiz_reporter.ui import controller as controller_module
@@ -21,6 +22,7 @@ from quiz_reporter.ui.controller import AppController
 from quiz_reporter.ui.home_page import QuizTile
 from quiz_reporter.ui.main_window import HOME, NEW_QUIZ, QUIZ_LIST, SETTINGS, MainWindow
 from quiz_reporter.ui.quiz_pdf import write_quiz_reports
+from quiz_reporter.ui.trash_dialog import TrashDialog
 from tests.helpers.quiz_forms import form_csv, full_bank
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=UTC)
@@ -124,8 +126,8 @@ def test_a_new_quiz_lands_on_home_and_in_the_list(qtbot, tmp_path, csv):
     assert listing.table.rowCount() == 1
     assert listing.table.item(0, 0).text() == "2026-10-06(화)"
     assert listing.table.item(0, 0).toolTip().startswith("채점: ")
-    assert listing.table.item(0, 1).text() == "생리 퀴즈"
-    assert listing.table.item(0, 2).text() == "4명"
+    assert listing.table.item(0, 2).text() == "생리 퀴즈"
+    assert listing.table.item(0, 3).text() == "4명"
     listing.table.selectRow(0)
     listing.folder_button.click()
     assert app.opened[-1] == str(folder)
@@ -147,7 +149,7 @@ def test_the_list_puts_the_latest_grading_on_top(qtbot, tmp_path, csv):
 
     def listed() -> list[str]:
         table = app.window.quiz_list_page.table
-        return [table.item(row, 1).text() for row in range(table.rowCount())]
+        return [table.item(row, 2).text() for row in range(table.rowCount())]
 
     # The quiz taken last was graded first; the times sort by moment, not by their text.
     first = grade("먼저 채점", "2026-10-07", "2026-10-08T09:00:00+09:00")
@@ -165,6 +167,79 @@ def test_the_list_puts_the_latest_grading_on_top(qtbot, tmp_path, csv):
     app.controller.refresh()
     assert listed() == ["먼저 채점", "나중 채점", "읽을 수 없는 폴더"]
     assert page.selected().folder == first
+
+
+def test_the_chosen_order_reaches_every_list_and_is_remembered(qtbot, tmp_path, csv, monkeypatch):
+    root = tmp_path / "Quiz-Reporter"
+    app = App(qtbot, root)
+    listing = app.window.quiz_list_page
+    assert not listing.order_combo.isVisibleTo(listing)  # nothing to sort yet
+
+    # A pair to keep and a pair for the trash; the quiz taken later was graded earlier.
+    for name, taken_on, graded_at in (
+        ("먼저 채점", "2026-10-07", "2026-10-08T09:00:00+09:00"),
+        ("나중 채점", "2026-09-01", "2026-10-08T10:00:00+09:00"),
+        ("버린 먼저", "2026-10-07", "2026-10-08T09:00:00+09:00"),
+        ("버린 나중", "2026-09-01", "2026-10-08T10:00:00+09:00"),
+    ):
+        app.grade(csv, name)
+        entry = next(e for e in app.store.list_quizzes() if e.info and e.info.name == name)
+        path = entry.path / INFO_FILENAME
+        info = json.loads(path.read_text(encoding="utf-8"))
+        info |= {"taken_on": taken_on, "graded_at": graded_at}
+        path.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+        if name.startswith("버린"):
+            assert isinstance(app.store.delete(entry.folder), Ok)
+
+    def shown(app: App) -> list[list[str]]:
+        trash: list[str] = []
+
+        def look(dialog: TrashDialog) -> int:
+            table = dialog.table
+            trash.extend(table.item(row, 0).text() for row in range(table.rowCount()))
+            return 0
+
+        monkeypatch.setattr(TrashDialog, "exec", look)
+        app.controller.show_trash()
+        table = app.window.quiz_list_page.table
+        return [
+            [tile.findChild(QLabel, "tileTitle").text() for tile in app.window.home_page.tiles],
+            [table.item(row, 2).text() for row in range(table.rowCount())],
+            trash,
+        ]
+
+    graded = [["나중 채점", "먼저 채점"], ["나중 채점", "먼저 채점"], ["버린 나중", "버린 먼저"]]
+    by_day = [list(reversed(names)) for names in graded]
+    app.controller.refresh()
+    assert listing.order_combo.isVisibleTo(listing)
+    assert listing.order_combo.currentText() == "최근 채점한 순"
+    assert listing.table.item(0, 1).text() == "2026-10-08 10:00"
+    assert shown(app) == graded
+    assert not app.paths.config_path.exists()
+
+    listing.table.selectRow(0)
+    chosen = listing.selected().folder
+    listing.order_combo.setCurrentIndex(1)
+    listing.order_combo.activated.emit(1)
+    assert listing.order_combo.currentText() == "퀴즈 본 날 순"
+    assert shown(app) == by_day
+    assert listing.selected().folder == chosen  # the same quiz, on its new row
+
+    again = App(qtbot, root)
+    assert again.window.quiz_list_page.order_combo.currentText() == "퀴즈 본 날 순"
+    assert shown(again) == by_day
+
+    app.paths.config_path.write_text("깨진 파일", encoding="utf-8")
+    assert shown(App(qtbot, root)) == graded
+
+
+def test_a_read_only_program_sorts_without_saving(qtbot, tmp_path):
+    app = App(qtbot, tmp_path / "Quiz-Reporter", read_only="읽기 전용")
+
+    app.controller.set_order(ListOrder.QUIZ_DAY)
+
+    assert app.controller.order is ListOrder.QUIZ_DAY
+    assert not app.paths.config_path.exists()
 
 
 def test_the_top_menu_names_every_page_and_marks_the_open_one(qtbot, tmp_path):

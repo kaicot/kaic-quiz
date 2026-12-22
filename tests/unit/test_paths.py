@@ -51,6 +51,7 @@ def test_managed_paths_stay_beneath_portable_root(tmp_path: Path) -> None:
     assert paths.data_dir == (paths.root / "Data").resolve()
     assert paths.trash_dir == (paths.root / "Data" / "_휴지통").resolve()
     assert paths.update_prefs_path == paths.root / "update.json"
+    assert paths.config_path == paths.root / "config.json"
     assert isinstance(data, Ok)
     assert data.value.is_relative_to(paths.root)
     assert isinstance(trash, Ok)

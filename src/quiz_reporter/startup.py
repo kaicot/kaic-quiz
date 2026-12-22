@@ -9,6 +9,7 @@ from quiz_reporter.infrastructure.atomic_io import atomic_write_bytes
 from quiz_reporter.infrastructure.data_format import ensure_data_format
 from quiz_reporter.infrastructure.paths import ManagedPaths, is_path_writable
 from quiz_reporter.infrastructure.update_check import UpdatePreferences
+from quiz_reporter.storage.list_order import ListOrder
 
 READ_ONLY_FOLDER = (
     "프로그램 폴더에 쓸 수 없어 읽기 전용으로 열었습니다. 채점·삭제는 할 수 없습니다."
@@ -60,10 +61,23 @@ def save_update_preferences(paths: ManagedPaths, prefs: UpdatePreferences) -> bo
     return not isinstance(atomic_write_bytes(paths.update_prefs_path, prefs.to_json()), Err)
 
 
+def load_list_order(paths: ManagedPaths) -> ListOrder:
+    try:
+        return ListOrder.from_json(paths.config_path.read_bytes())
+    except OSError:
+        return ListOrder.GRADED
+
+
+def save_list_order(paths: ManagedPaths, order: ListOrder) -> bool:
+    return not isinstance(atomic_write_bytes(paths.config_path, order.to_json()), Err)
+
+
 __all__ = [
     "READ_ONLY_FOLDER",
     "StartupState",
+    "load_list_order",
     "load_update_preferences",
     "prepare",
+    "save_list_order",
     "save_update_preferences",
 ]

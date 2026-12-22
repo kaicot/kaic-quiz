@@ -16,19 +16,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from quiz_reporter.storage.list_order import ListOrder
 from quiz_reporter.storage.quiz_store import QuizEntry
-from quiz_reporter.ui.home_page import graded_text, when_text
+from quiz_reporter.ui.combo_box import ComboBox
+from quiz_reporter.ui.home_page import graded_at_text, graded_text, when_text
 from quiz_reporter.ui.theme import TOKENS
 
-COLUMNS = ("퀴즈 날짜", "퀴즈명", "인원", "평균", "리포트")
+COLUMNS = ("퀴즈 날짜", "채점 일시", "퀴즈명", "인원", "평균", "리포트")
 
 
-def _latest_grading_first(entries: tuple[QuizEntry, ...]) -> tuple[QuizEntry, ...]:
-    """By the grading time the date's tooltip shows; unreadable folders stay last."""
-    readable = [(entry.info.graded_at, entry) for entry in entries if entry.info is not None]
-    readable.sort(key=lambda pair: pair[0], reverse=True)
-    broken = tuple(entry for entry in entries if entry.info is None)
-    return tuple(entry for _, entry in readable) + broken
+ORDER_CHOICES = (
+    ("최근 채점한 순", ListOrder.GRADED),
+    ("퀴즈 본 날 순", ListOrder.QUIZ_DAY),
+)
 
 
 class QuizListPage(QWidget):
@@ -38,6 +38,7 @@ class QuizListPage(QWidget):
     rebuild_requested = Signal(str)
     delete_requested = Signal(str)
     trash_requested = Signal()
+    order_changed = Signal(ListOrder)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -53,7 +54,19 @@ class QuizListPage(QWidget):
         root.addWidget(title)
         hint = QLabel("퀴즈를 고르고 아래 버튼을 누르세요. 두 번 누르면 리포트가 열립니다.", self)
         hint.setProperty("role", "hint")
-        root.addWidget(hint)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(hint, 1)
+        self.order_label = QLabel("정렬", self)
+        self.order_combo = ComboBox(self)
+        for text, order in ORDER_CHOICES:
+            self.order_combo.addItem(text, order)
+        self.order_combo.setAccessibleName("정렬")
+        self.order_combo.setToolTip("홈의 퀴즈 카드와 휴지통도 같은 순서로 보입니다.")
+        self.order_label.setBuddy(self.order_combo)
+        top.addWidget(self.order_label)
+        top.addWidget(self.order_combo)
+        root.addLayout(top)
 
         self.table = QTableWidget(0, len(COLUMNS), self)
         self.table.setObjectName("quizTable")
@@ -67,7 +80,7 @@ class QuizListPage(QWidget):
         header = self.table.horizontalHeader()
         header.setMinimumSectionSize(64)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table.itemSelectionChanged.connect(self._refresh)
         self.table.cellDoubleClicked.connect(lambda row, _column: self._open_report(row))
         root.addWidget(self.table, 1)
@@ -108,24 +121,32 @@ class QuizListPage(QWidget):
         self.rebuild_button.clicked.connect(lambda: self._emit(self.rebuild_requested))
         self.delete_button.clicked.connect(lambda: self._emit(self.delete_requested))
         self.trash_button.clicked.connect(self.trash_requested)
+        # Only a choice the user makes; ``set_order`` stays silent.
+        self.order_combo.activated.connect(
+            lambda _index: self.order_changed.emit(ListOrder(self.order_combo.currentData()))
+        )
         self.set_entries(())
 
     @property
     def entries(self) -> tuple[QuizEntry, ...]:
         return self._entries
 
+    def set_order(self, order: ListOrder) -> None:
+        self.order_combo.setCurrentIndex(self.order_combo.findData(order))
+
     def set_entries(self, entries: tuple[QuizEntry, ...]) -> None:
         selected = self.selected()
-        self._entries = entries = _latest_grading_first(entries)
+        self._entries = entries
         self.table.setRowCount(len(entries))
         for row, entry in enumerate(entries):
             info = entry.info
             if info is None:
-                values = ("", entry.folder, "", "", "읽을 수 없음")
+                values = ("", "", entry.folder, "", "", "읽을 수 없음")
             else:
                 summary = info.summary
                 values = (
                     when_text(info),
+                    graded_at_text(info),
                     info.name,
                     f"{summary.students}명",
                     f"{summary.average:.1f} / {summary.maximum}",
@@ -133,17 +154,18 @@ class QuizListPage(QWidget):
                 )
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if column in (2, 3, 4):
+                if column in (3, 4, 5):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 if info is None:
                     item.setForeground(QColor(TOKENS.disabled))
                     item.setToolTip(entry.problem)
                 else:
-                    # The date is the quiz day; hovering it tells when it was graded.
                     item.setToolTip(graded_text(info) if column == 0 else entry.folder)
                 self.table.setItem(row, column, item)
         self.table.setVisible(bool(entries))
         self.empty_label.setVisible(not entries)
+        self.order_label.setVisible(bool(entries))
+        self.order_combo.setVisible(bool(entries))
         if selected is None or not self.select_folder(selected.folder):
             self.table.setCurrentCell(-1, -1)
         self._refresh()
@@ -191,4 +213,4 @@ class QuizListPage(QWidget):
         self.problem_label.setVisible(bool(problem))
 
 
-__all__ = ["COLUMNS", "QuizListPage"]
+__all__ = ["COLUMNS", "ORDER_CHOICES", "QuizListPage"]

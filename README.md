@@ -53,6 +53,7 @@ D:\퀴즈리포터\Quiz-Reporter-v1.0.1\
 ├─ LICENSE.md                 이 프로그램의 라이선스
 ├─ THIRD_PARTY_NOTICES.txt    함께 쓰는 부품(Qt 등)의 라이선스
 ├─ update.json                새 버전 확인 설정(처음 실행 후)
+├─ config.json                채점 이력의 정렬(순서를 바꾼 뒤)
 ├─ logs\                      실행 기록
 └─ Data\                      모든 퀴즈 자료
    ├─ FORMAT.json
