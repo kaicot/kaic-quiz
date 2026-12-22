@@ -14,6 +14,7 @@ from quiz_reporter.infrastructure.paths import ManagedPaths
 from quiz_reporter.infrastructure.update_check import ReleaseInfo
 from quiz_reporter.quiz.prompts import bank_text
 from quiz_reporter.startup import StartupState, load_update_preferences, prepare
+from quiz_reporter.storage.quiz_info import INFO_FILENAME
 from quiz_reporter.storage.quiz_store import QuizStore
 from quiz_reporter.ui import controller as controller_module
 from quiz_reporter.ui.controller import AppController
@@ -130,6 +131,40 @@ def test_a_new_quiz_lands_on_home_and_in_the_list(qtbot, tmp_path, csv):
     assert app.opened[-1] == str(folder)
     listing.singles_button.click()
     assert app.opened[-1] == str(folder / "리포트" / "개별")
+
+
+def test_the_list_puts_the_latest_grading_on_top(qtbot, tmp_path, csv):
+    app = App(qtbot, tmp_path / "Quiz-Reporter")
+
+    def grade(name: str, taken_on: str, graded_at: str) -> str:
+        app.grade(csv, name)
+        entry = next(e for e in app.store.list_quizzes() if e.info and e.info.name == name)
+        path = entry.path / INFO_FILENAME
+        info = json.loads(path.read_text(encoding="utf-8"))
+        info |= {"taken_on": taken_on, "graded_at": graded_at}
+        path.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+        return entry.folder
+
+    def listed() -> list[str]:
+        table = app.window.quiz_list_page.table
+        return [table.item(row, 1).text() for row in range(table.rowCount())]
+
+    # The quiz taken last was graded first; the times sort by moment, not by their text.
+    first = grade("먼저 채점", "2026-10-07", "2026-10-08T09:00:00+09:00")
+    grade("나중 채점", "2026-09-01", "2026-10-08T01:00:00+00:00")
+    (app.store.list_quizzes()[0].path.parent / "읽을 수 없는 폴더").mkdir()
+    app.controller.refresh()
+
+    assert listed() == ["나중 채점", "먼저 채점", "읽을 수 없는 폴더"]
+
+    # Every button acts on the row that is shown, and grading again brings a quiz to the top.
+    page = app.window.quiz_list_page
+    page.table.selectRow(1)
+    assert page.selected().folder == first
+    assert isinstance(app.store.replace_bank(first, full_bank()), Ok)
+    app.controller.refresh()
+    assert listed() == ["먼저 채점", "나중 채점", "읽을 수 없는 폴더"]
+    assert page.selected().folder == first
 
 
 def test_the_top_menu_names_every_page_and_marks_the_open_one(qtbot, tmp_path):

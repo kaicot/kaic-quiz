@@ -23,6 +23,14 @@ from quiz_reporter.ui.theme import TOKENS
 COLUMNS = ("퀴즈 날짜", "퀴즈명", "인원", "평균", "리포트")
 
 
+def _latest_grading_first(entries: tuple[QuizEntry, ...]) -> tuple[QuizEntry, ...]:
+    """By the grading time the date's tooltip shows; unreadable folders stay last."""
+    readable = [(entry.info.graded_at, entry) for entry in entries if entry.info is not None]
+    readable.sort(key=lambda pair: pair[0], reverse=True)
+    broken = tuple(entry for entry in entries if entry.info is None)
+    return tuple(entry for _, entry in readable) + broken
+
+
 class QuizListPage(QWidget):
     report_requested = Signal(str)
     singles_requested = Signal(str)
@@ -108,7 +116,7 @@ class QuizListPage(QWidget):
 
     def set_entries(self, entries: tuple[QuizEntry, ...]) -> None:
         selected = self.selected()
-        self._entries = entries
+        self._entries = entries = _latest_grading_first(entries)
         self.table.setRowCount(len(entries))
         for row, entry in enumerate(entries):
             info = entry.info
