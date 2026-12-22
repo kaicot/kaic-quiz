@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quiz-reporter"
-version = "1.0.1"
+version = "1.1.0"
 description = "퀴즈 리포터: 구글 폼 퀴즈 채점 · 학생별 피드백"
 requires-python = ">=3.12,<3.13"
 license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
