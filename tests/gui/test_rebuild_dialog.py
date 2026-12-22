@@ -150,6 +150,17 @@ def test_a_correction_survives_a_change_of_cutoff(dialog):
     assert dialog.summary_label.text() == "바꿀 것: 학번·이름 1명 · 채점할 응답 4명 → 5명"
 
 
+def test_missing_files_do_not_let_a_wrong_id_through(qtbot, quiz):
+    store, folder = quiz
+    window = RebuildDialog(store.open(folder).value, files_missing=True)
+    qtbot.addWidget(window)
+    assert window.rebuild_button.isEnabled()
+
+    window.students.table.item(_row(window, "사아"), 1).setText("20260001")
+    assert "가나의 학번과 같습니다" in window.summary_label.text()
+    assert not window.rebuild_button.isEnabled()
+
+
 def test_a_new_bank_is_taken_only_when_it_fits(dialog):
     dialog.bank_panel.paste(bank_text(QuizBank(full_bank().items[:2])))
     assert dialog.changes.bank is None

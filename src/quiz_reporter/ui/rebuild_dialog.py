@@ -30,11 +30,17 @@ TITLE = "고쳐서 다시 만들기"
 
 
 class RebuildDialog(QDialog):
-    """Collects the changes; the controller grades again and replaces the reports."""
+    """Collects the changes; the controller grades again and replaces the reports.
 
-    def __init__(self, quiz: OpenedQuiz, parent: QWidget | None = None) -> None:
+    With ``files_missing`` the quiz can be made again without any change, to get its files back.
+    """
+
+    def __init__(
+        self, quiz: OpenedQuiz, parent: QWidget | None = None, *, files_missing: bool = False
+    ) -> None:
         super().__init__(parent)
         self._quiz = quiz
+        self._files_missing = files_missing
         self.setObjectName("rebuildDialog")
         self.setWindowTitle(TITLE)
         self.setModal(True)
@@ -142,13 +148,18 @@ class RebuildDialog(QDialog):
             text, role = f"아직 다시 만들 수 없습니다: {problem}.", "error"
         elif parts:
             text, role = f"바꿀 것: {' · '.join(parts)}", "success"
+        elif self._files_missing:
+            text, role = (
+                "없어진 리포트나 엑셀 파일이 있습니다. 바꾸지 않아도 다시 만들 수 있습니다.",
+                "warning",
+            )
         else:
             text, role = "아직 바꾼 것이 없습니다.", "hint"
         if self.bank_panel.rejected:
             text += " 넣은 문항표는 폼과 맞지 않아 쓰지 않습니다."
         self.summary_label.setText(text)
         set_role(self.summary_label, role)
-        self.rebuild_button.setEnabled(bool(parts) and not problem)
+        self.rebuild_button.setEnabled(bool(parts or self._files_missing) and not problem)
 
 
 __all__ = ["TITLE", "RebuildDialog"]

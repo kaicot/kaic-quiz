@@ -21,6 +21,7 @@ from quiz_reporter.infrastructure.update_check import (
 )
 from quiz_reporter.quiz.bank import problems_text
 from quiz_reporter.quiz.form_page import fetch_form_page
+from quiz_reporter.quiz.result_book import RESULT_FILENAME
 from quiz_reporter.startup import (
     StartupState,
     load_list_order,
@@ -31,7 +32,7 @@ from quiz_reporter.startup import (
 from quiz_reporter.storage.data_import import ImportProgress, ImportSummary, import_previous_install
 from quiz_reporter.storage.list_order import ListOrder
 from quiz_reporter.storage.quiz_info import REPORT_DIRNAME
-from quiz_reporter.storage.quiz_store import QuizEntry, QuizStore, sort_entries
+from quiz_reporter.storage.quiz_store import OpenedQuiz, QuizEntry, QuizStore, sort_entries
 from quiz_reporter.ui.help_content import PAGE_SECTIONS
 from quiz_reporter.ui.help_dialog import HelpDialog
 from quiz_reporter.ui.main_window import HOME, NEW_QUIZ, QUIZ_LIST, MainWindow
@@ -43,6 +44,16 @@ from quiz_reporter.ui.workers import TaskRunner
 
 BUNDLE_NAME = "전체(인쇄용).pdf"
 SINGLES_DIRNAME = "개별"
+
+
+def files_missing(quiz: OpenedQuiz) -> bool:
+    """Whether a report or the workbook that grading writes is gone from the quiz folder."""
+    singles = quiz.report_dir / SINGLES_DIRNAME
+    return (
+        not (quiz.report_dir / BUNDLE_NAME).is_file()
+        or not (quiz.entry.path / RESULT_FILENAME).is_file()
+        or len(list(singles.glob("*.pdf"))) < len(quiz.graded.students)
+    )
 
 
 def open_with_system(target: str) -> bool:
@@ -296,7 +307,8 @@ class AppController(QObject):
         if isinstance(opened, Err):
             self._warn(REBUILD_TITLE, reason_of(opened))
             return
-        dialog = RebuildDialog(opened.value, self.window)
+        quiz = opened.value
+        dialog = RebuildDialog(quiz, self.window, files_missing=files_missing(quiz))
         if not dialog.exec():
             return
         changes = dialog.changes

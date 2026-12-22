@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -319,7 +320,7 @@ def test_rebuild_delete_and_restore_from_the_list(qtbot, tmp_path, csv, monkeypa
     entry = app.store.list_quizzes()[0]
 
     class _Dialog:
-        def __init__(self, quiz, parent):
+        def __init__(self, quiz, parent, *, files_missing):
             self.changes = Changes(quiz.info.cutoff, quiz.corrections, full_bank())
 
         def exec(self):
@@ -372,6 +373,45 @@ def test_a_flagged_student_can_be_corrected_right_after_grading(qtbot, tmp_path,
     names = [path.name for path in (folder / "리포트" / "개별").iterdir()]
     assert any(name.startswith("사아_20260004_") for name in names)
     assert not any("학번확인필요" in name for name in names)
+
+
+@pytest.mark.parametrize(
+    "gone", ["리포트", "리포트/전체(인쇄용).pdf", "one single", "채점결과.xlsx"]
+)
+def test_deleted_files_come_back_without_changing_anything(qtbot, tmp_path, csv, monkeypatch, gone):
+    app = App(qtbot, tmp_path / "Quiz-Reporter")
+    app.grade(csv)
+    entry = app.store.list_quizzes()[0]
+
+    def files() -> set[str]:
+        return {str(path.relative_to(entry.path)) for path in entry.path.rglob("*")}
+
+    seen: list[tuple[bool, str]] = []
+
+    def press(dialog: RebuildDialog) -> int:
+        seen.append((dialog.rebuild_button.isEnabled(), dialog.summary_label.text()))
+        dialog.rebuild_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(RebuildDialog, "exec", press)
+    app.controller.rebuild(entry.folder)
+    assert seen == [(False, "아직 바꾼 것이 없습니다.")]  # nothing is missing yet
+
+    before = files()
+    students = app.store.open(entry.folder).value.graded.students
+    single = next((entry.path / "리포트" / "개별").iterdir())
+    target = single if gone == "one single" else entry.path / gone
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink()
+
+    app.controller.rebuild(entry.folder)
+    app.wait()
+
+    assert seen[1][0] and seen[1][1].startswith("없어진 리포트나 엑셀 파일이 있습니다.")
+    assert files() == before
+    assert app.store.open(entry.folder).value.graded.students == students
 
 
 def test_a_failed_grading_stays_on_the_page_with_the_reason(qtbot, tmp_path, csv, monkeypatch):
