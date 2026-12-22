@@ -147,7 +147,8 @@ $env:QT_QPA_PLATFORM = "offscreen"
   `tools\smoke-portable.py`(EXE의 `--self-check` 포함) → 개인정보 누설 점검(실제 자료와 커밋 전체·배포 파일
   대조 0건).
 - 릴리즈: 릴리즈 커밋(CHANGELOG 확정·노트)에 `vX.Y.Z` 태그 → 깨끗한 작업 트리에서 그 태그로 빌드·검증 →
-  GitHub 릴리즈에 ZIP과 `.sha256`을 올리고, 본문은 `docs/releases/X.Y.Z.md`에 그 ZIP의 SHA-256을 더한 것 →
+  GitHub 릴리즈에 ZIP과 `.sha256`, 그 버전 화면으로 만든 사용자 설명서
+  `Quiz-Reporter-vX.Y.Z-manual.pdf`(누설 점검 뒤)를 올리고, 본문은 `docs/releases/X.Y.Z.md`에 그 ZIP의 SHA-256을 더한 것 →
   내려받은 ZIP의 SHA-256 대조, `releases/latest` API가 새 태그를 돌려주는지 확인.
 - 새 부품을 넣으면 `packaging/generate_third_party_notices.py`에 라이선스 고지를 더합니다. Qt 모듈은
   Core·Gui·Widgets·Svg만 넣습니다(GPL 전용 모듈 금지).

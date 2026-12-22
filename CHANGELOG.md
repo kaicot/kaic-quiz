@@ -5,6 +5,10 @@
 
 ## [미배포]
 
+## [1.1.0] - 2026-12-23
+
+자료 형식은 1 그대로입니다.
+
 ### 추가
 
 - 채점 이력의 **정렬**: 최근 채점한 순(기본)과 퀴즈 본 날 순 가운데 고르며, 고른 순서를 기억함(`config.json`)
@@ -78,6 +82,7 @@
   라이선스 고지(`THIRD_PARTY_NOTICES.txt`)
 - 라이선스: PolyForm Noncommercial 1.0.0(비상업적 이용만 허락)
 
-[미배포]: https://github.com/kaicot/kaic-quiz/compare/v1.0.1...HEAD
+[미배포]: https://github.com/kaicot/kaic-quiz/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/kaicot/kaic-quiz/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/kaicot/kaic-quiz/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/kaicot/kaic-quiz/releases/tag/v1.0.0
