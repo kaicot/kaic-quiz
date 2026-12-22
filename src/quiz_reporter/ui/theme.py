@@ -223,6 +223,10 @@ def stylesheet() -> str:
         QTableView::item {{ padding: 0 10px; }}
         QTableView::item:focus {{ outline: none; }}
         QListView::item, QListWidget::item {{ padding: 5px 8px; }}
+        /* Windows 11's own style ignores the palette's highlighted text and keeps it dark. */
+        QTableView::item:selected, QListView::item:selected {{
+            background: {t.primary}; color: {t.on_accent};
+        }}
         /* The header is an item view too: undo the box the item-view rule above gives it. */
         QHeaderView {{ background: {t.window}; border: 0; border-radius: 0; padding: 0; }}
         QHeaderView::section {{
