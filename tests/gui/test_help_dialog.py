@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractSlider, QPushButton
 
 from quiz_reporter.quiz.bank import BANK_HEADERS, TRAP_NAMES
+from quiz_reporter.quiz.responses import _ID_HEADERS, _NAME_HEADERS
 from quiz_reporter.ui import help_content
 from quiz_reporter.ui.help_content import PAGE_SECTIONS, SECTIONS, help_html
 from quiz_reporter.ui.help_dialog import HelpDialog
@@ -178,6 +179,17 @@ def test_the_bank_columns_and_trap_types_come_from_the_bank_module() -> None:
     assert ", ".join(BANK_HEADERS) in section
     for name in TRAP_NAMES:
         assert name in section
+
+
+def test_the_form_requirements_match_what_the_reader_accepts() -> None:
+    section = re.sub(r"<[^>]+>", "", _section_html("new_quiz"))
+
+    for title in ("학번", "학번(8자리)"):
+        assert title in _ID_HEADERS
+        assert title in section
+    for title in ("이름", "성명"):
+        assert title in _NAME_HEADERS
+        assert title in section
 
 
 def test_every_section_has_text_and_example_ids_are_fake() -> None:
