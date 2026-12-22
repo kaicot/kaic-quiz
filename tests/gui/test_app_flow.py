@@ -16,12 +16,13 @@ from quiz_reporter.quiz.prompts import bank_text
 from quiz_reporter.startup import StartupState, load_update_preferences, prepare
 from quiz_reporter.storage.list_order import ListOrder
 from quiz_reporter.storage.quiz_info import INFO_FILENAME
-from quiz_reporter.storage.quiz_store import QuizStore
+from quiz_reporter.storage.quiz_store import Changes, QuizStore
 from quiz_reporter.ui import controller as controller_module
 from quiz_reporter.ui.controller import AppController
 from quiz_reporter.ui.home_page import QuizTile
 from quiz_reporter.ui.main_window import HOME, NEW_QUIZ, QUIZ_LIST, SETTINGS, MainWindow
 from quiz_reporter.ui.quiz_pdf import write_quiz_reports
+from quiz_reporter.ui.rebuild_dialog import RebuildDialog
 from quiz_reporter.ui.trash_dialog import TrashDialog
 from tests.helpers.quiz_forms import form_csv, full_bank
 
@@ -318,13 +319,13 @@ def test_rebuild_delete_and_restore_from_the_list(qtbot, tmp_path, csv, monkeypa
     entry = app.store.list_quizzes()[0]
 
     class _Dialog:
-        def __init__(self, name, responses, parent):
-            self.bank = full_bank()
+        def __init__(self, quiz, parent):
+            self.changes = Changes(quiz.info.cutoff, quiz.corrections, full_bank())
 
         def exec(self):
             return 1
 
-    monkeypatch.setattr(controller_module, "BankDialog", _Dialog)
+    monkeypatch.setattr(controller_module, "RebuildDialog", _Dialog)
     app.controller.rebuild(entry.folder)
     app.wait()
     assert app.finished[-1] == (entry.folder, "리포트를 다시 만들었습니다")
@@ -338,6 +339,39 @@ def test_rebuild_delete_and_restore_from_the_list(qtbot, tmp_path, csv, monkeypa
     assert app.window.quiz_list_page.table.rowCount() == 0
     assert [e.folder for e in app.store.list_trash()] == [entry.folder]
     assert app.window.home_page.empty_state.isVisibleTo(app.window.home_page)
+
+
+def test_a_flagged_student_can_be_corrected_right_after_grading(qtbot, tmp_path, csv, monkeypatch):
+    app = App(qtbot, tmp_path / "Quiz-Reporter")
+    del app.controller._finished  # the real "done" box
+    boxes: list[tuple[str, list[str]]] = []
+
+    def answer(box: QMessageBox) -> int:
+        buttons = {button.text(): button for button in box.buttons()}
+        boxes.append((box.text(), list(buttons)))
+        choice = buttons.get("학번 고치기") or buttons["닫기"]
+        monkeypatch.setattr(QMessageBox, "clickedButton", lambda _: choice)
+        return 0
+
+    def correct(dialog: RebuildDialog) -> int:
+        dialog.students.table.item(0, 1).setText("20260004")
+        dialog.rebuild_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(QMessageBox, "exec", answer)
+    monkeypatch.setattr(RebuildDialog, "exec", correct)
+
+    app.grade(csv)
+    app.wait()
+
+    assert "학번을 확인할 학생이 1명 있습니다." in boxes[0][0]
+    assert "학번 고치기" in boxes[0][1]
+    assert "확인할 학생" not in boxes[1][0]
+    assert "학번 고치기" not in boxes[1][1]
+    folder = app.store.list_quizzes()[0].path
+    names = [path.name for path in (folder / "리포트" / "개별").iterdir()]
+    assert any(name.startswith("사아_20260004_") for name in names)
+    assert not any("학번확인필요" in name for name in names)
 
 
 def test_a_failed_grading_stays_on_the_page_with_the_reason(qtbot, tmp_path, csv, monkeypatch):

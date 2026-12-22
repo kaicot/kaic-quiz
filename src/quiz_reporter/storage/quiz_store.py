@@ -25,6 +25,14 @@ from quiz_reporter.infrastructure.atomic_io import atomic_write_bytes, atomic_wr
 from quiz_reporter.infrastructure.io_retry import retry_copy2, retry_io
 from quiz_reporter.infrastructure.paths import ManagedPaths, validate_component
 from quiz_reporter.quiz.bank import QuizBank, bank_workbook_bytes, normalize, parse_bank_bytes
+from quiz_reporter.quiz.corrections import (
+    CORRECTIONS_FILENAME,
+    Correction,
+    corrected,
+    correction_problems,
+    corrections_json,
+    parse_corrections,
+)
 from quiz_reporter.quiz.grading import AnswerSheet, quiz_day
 from quiz_reporter.quiz.pipeline import Graded, grade
 from quiz_reporter.quiz.responses import KST, FormResponses, read_form_responses
@@ -86,12 +94,23 @@ def sort_entries(entries: Iterable[QuizEntry], order: ListOrder) -> tuple[QuizEn
 class OpenedQuiz:
     entry: QuizEntry
     info: QuizInfo
+    # As the students typed them; ``graded`` has the corrections applied.
     responses: FormResponses
     graded: Graded
+    corrections: tuple[Correction, ...] = ()
 
     @property
     def report_dir(self) -> Path:
         return self.entry.path / REPORT_DIRNAME
+
+
+@dataclass(frozen=True, slots=True)
+class Changes:
+    """What a saved quiz is graded again with; without ``bank`` the saved 문항표 stays."""
+
+    cutoff: datetime | None
+    corrections: tuple[Correction, ...] = ()
+    bank: QuizBank | None = None
 
 
 def _fail(reason: str) -> Err:
@@ -233,13 +252,31 @@ class QuizStore:
         """Grade a quiz folder anywhere (such as one being imported) without moving it."""
         return self._open_at(path)
 
-    def _open_at(self, path: Path, bank: QuizBank | None = None) -> Result[OpenedQuiz]:
+    @staticmethod
+    def _corrections_at(path: Path) -> Result[tuple[Correction, ...]]:
+        try:
+            data = (path / CORRECTIONS_FILENAME).read_bytes()
+        except FileNotFoundError:
+            return Ok(())
+        except OSError as exc:
+            return _fail(f"{CORRECTIONS_FILENAME}을 읽을 수 없습니다. ({exc.strerror or exc})")
+        return parse_corrections(data)
+
+    def _open_at(self, path: Path, changes: Changes | None = None) -> Result[OpenedQuiz]:
         info = read_quiz_info(path)
         if isinstance(info, Err):
             return info
         responses = read_form_responses(str(path / info.value.responses_file))
         if isinstance(responses, Err):
             return responses
+        corrections = Ok(changes.corrections) if changes else self._corrections_at(path)
+        if isinstance(corrections, Err):
+            return corrections
+        fixed = corrected(responses.value, corrections.value)
+        if isinstance(fixed, Err):
+            return fixed
+        cutoff = changes.cutoff if changes else info.value.cutoff
+        bank = changes.bank if changes else None
         if bank is None:
             try:
                 data = (path / BANK_FILENAME).read_bytes()
@@ -249,11 +286,13 @@ class QuizStore:
             if isinstance(parsed, Err):
                 return parsed
             bank = parsed.value
-        graded = grade(responses.value, info.value.cutoff, bank)
+        if changes:
+            bank = self._keep_response_order(path, bank)
+        graded = grade(fixed.value, cutoff, bank)
         if isinstance(graded, Err):
             return graded
         entry = QuizEntry(path.name, path, info.value)
-        return Ok(OpenedQuiz(entry, info.value, responses.value, graded.value))
+        return Ok(OpenedQuiz(entry, info.value, responses.value, graded.value, corrections.value))
 
     # ----- writing -------------------------------------------------------------------------
 
@@ -319,18 +358,34 @@ class QuizStore:
         return Ok(QuizEntry(folder, data.value / folder, info))
 
     def replace_bank(self, folder: str, bank: QuizBank) -> Result[QuizEntry]:
-        """Grade a saved quiz again with ``bank`` and replace its 문항표 and reports."""
+        """Grade a saved quiz again with ``bank``; its cutoff and corrections stay."""
         path = self._paths.data_path(folder)
         if isinstance(path, Err):
             return path
-        bank = self._keep_response_order(path.value, bank)
-        current = self._open_at(path.value, bank)
+        info = read_quiz_info(path.value)
+        if isinstance(info, Err):
+            return info
+        corrections = self._corrections_at(path.value)
+        if isinstance(corrections, Err):
+            return corrections
+        return self.rebuild(folder, Changes(info.value.cutoff, corrections.value, bank))
+
+    def rebuild(self, folder: str, changes: Changes) -> Result[QuizEntry]:
+        """Grade a saved quiz again with ``changes`` and replace its 문항표 and reports."""
+        path = self._paths.data_path(folder)
+        if isinstance(path, Err):
+            return path
+        current = self._open_at(path.value, changes)
         if isinstance(current, Err):
             return current
         opened = current.value
+        problems = correction_problems(opened.responses, changes.corrections, changes.cutoff)
+        if problems:
+            return _fail(f"고친 학번이나 이름을 쓸 수 없습니다. ({next(iter(problems.values()))})")
         info = replace(
             opened.info,
-            option_order=RESPONSE_ORDER if bank.response_order else FORM_ORDER,
+            cutoff=changes.cutoff,
+            option_order=RESPONSE_ORDER if opened.graded.bank.response_order else FORM_ORDER,
             app_version=self._version,
             graded_at=self._clock(),
             summary=_summary(opened.graded),
@@ -343,12 +398,24 @@ class QuizStore:
         parked = data / f"{PARKED_PREFIX}{folder}"
         try:
             for item in path.value.iterdir():
-                if item.name in {REPORT_DIRNAME, BANK_FILENAME, RESULT_FILENAME, INFO_FILENAME}:
+                if item.name in {
+                    REPORT_DIRNAME,
+                    BANK_FILENAME,
+                    RESULT_FILENAME,
+                    INFO_FILENAME,
+                    CORRECTIONS_FILENAME,
+                }:
                     continue
                 if item.is_dir():
                     shutil.copytree(item, staging.value / item.name)
                 else:
                     retry_copy2(item, staging.value / item.name)
+            if changes.corrections:
+                saved = atomic_write_json(
+                    staging.value / CORRECTIONS_FILENAME, corrections_json(changes.corrections)
+                )
+                if isinstance(saved, Err):
+                    return saved
             written = self._write(staging.value, info, folder, opened.graded)
             if isinstance(written, Err):
                 return written

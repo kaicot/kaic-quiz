@@ -1,12 +1,12 @@
-"""문항표 바꿔 다시 만들기: choose a new 문항표 for a saved quiz and check it fits the form."""
+"""문항표 tab: choose a new 문항표 for a saved quiz and check it fits the form."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -30,30 +30,23 @@ from quiz_reporter.quiz.responses import FormResponses
 from quiz_reporter.ui.theme import set_role
 
 
-class BankDialog(QDialog):
+class BankPanel(QWidget):
     """Accepts only a 문항표 whose questions and options match the quiz's form."""
 
-    def __init__(
-        self,
-        quiz_name: str,
-        responses: FormResponses,
-        parent: QWidget | None = None,
-    ) -> None:
+    changed = Signal()
+
+    def __init__(self, responses: FormResponses, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("문항표 바꿔 다시 만들기")
-        self.setModal(True)
-        self.resize(640, 420)
         self._responses = responses
         self.bank: QuizBank | None = None
+        # The last 문항표 given did not fit.
+        self.rejected = False
         root = QVBoxLayout(self)
-        root.setContentsMargins(22, 18, 22, 16)
+        root.setContentsMargins(14, 14, 14, 12)
         root.setSpacing(10)
-        heading = QLabel(f"{quiz_name}", self)
-        heading.setObjectName("sectionTitle")
-        root.addWidget(heading)
         hint = QLabel(
-            "새 문항표로 다시 채점하고 리포트를 새로 만듭니다. 응답과 마감 시각은 처음 그대로입니다."
-            " 문제와 보기는 폼과 글자까지 같아야 합니다. 지금 문항표는 이 퀴즈 폴더의 문항표.xlsx에 있습니다.",
+            "해설을 고치거나 기본 리포트를 상세 리포트로 바꿀 때 씁니다. 문제와 보기는 폼과 글자까지"
+            " 같아야 합니다. 지금 문항표는 이 퀴즈 폴더의 문항표.xlsx에 있습니다.",
             self,
         )
         hint.setProperty("role", "hint")
@@ -64,6 +57,7 @@ class BankDialog(QDialog):
         self.load_button = QPushButton("문항표 파일 불러오기", self)
         self.paste_button = QPushButton("문항표 클립보드에서 붙여넣기", self)
         for button in (self.load_button, self.paste_button):
+            button.setAutoDefault(False)
             row.addWidget(button)
         row.addStretch(1)
         root.addLayout(row)
@@ -76,21 +70,8 @@ class BankDialog(QDialog):
         self.problems_box.hide()
         root.addWidget(self.problems_box, 1)
         root.addStretch(0)
-
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        self.cancel_button = QPushButton("취소", self)
-        self.rebuild_button = QPushButton("다시 만들기", self)
-        self.rebuild_button.setObjectName("primaryActionButton")
-        self.rebuild_button.setEnabled(False)
-        buttons.addWidget(self.cancel_button)
-        buttons.addWidget(self.rebuild_button)
-        root.addLayout(buttons)
-
         self.load_button.clicked.connect(self._load_file)
         self.paste_button.clicked.connect(lambda: self.paste(QApplication.clipboard().text()))
-        self.cancel_button.clicked.connect(self.reject)
-        self.rebuild_button.clicked.connect(self.accept)
 
     def _load_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -121,6 +102,7 @@ class BankDialog(QDialog):
             self._problem("이 퀴즈의 폼과 맞지 않습니다.\n" + problems_text(fits.errors))
             return
         self.bank = bank
+        self.rejected = False
         missing = [
             item.number for item in bank.items if item.answer is None or not item.has_feedback
         ]
@@ -134,15 +116,16 @@ class BankDialog(QDialog):
         kind = "상세 리포트" if bank.complete else "일부 기본 리포트"
         self.status_label.setText(f"{label}: {len(bank.items)}문항, 폼과 맞습니다 · {kind}")
         set_role(self.status_label, "success")
-        self.rebuild_button.setEnabled(True)
+        self.changed.emit()
 
     def _problem(self, text: str) -> None:
         self.bank = None
+        self.rejected = True
         self.problems_box.setPlainText(text)
         self.problems_box.show()
-        self.status_label.setText("이 문항표로는 다시 만들 수 없습니다. 아래 내용을 고치세요.")
+        self.status_label.setText("이 문항표는 쓸 수 없습니다. 아래 내용을 고치세요.")
         set_role(self.status_label, "warning")
-        self.rebuild_button.setEnabled(False)
+        self.changed.emit()
 
 
-__all__ = ["BankDialog"]
+__all__ = ["BankPanel"]

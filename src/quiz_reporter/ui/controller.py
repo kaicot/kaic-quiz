@@ -32,11 +32,12 @@ from quiz_reporter.storage.data_import import ImportProgress, ImportSummary, imp
 from quiz_reporter.storage.list_order import ListOrder
 from quiz_reporter.storage.quiz_info import REPORT_DIRNAME
 from quiz_reporter.storage.quiz_store import QuizEntry, QuizStore, sort_entries
-from quiz_reporter.ui.bank_dialog import BankDialog
 from quiz_reporter.ui.help_content import PAGE_SECTIONS
 from quiz_reporter.ui.help_dialog import HelpDialog
 from quiz_reporter.ui.main_window import HOME, NEW_QUIZ, QUIZ_LIST, MainWindow
 from quiz_reporter.ui.quiz_page import QuizPage, QuizRunRequest
+from quiz_reporter.ui.rebuild_dialog import TITLE as REBUILD_TITLE
+from quiz_reporter.ui.rebuild_dialog import RebuildDialog
 from quiz_reporter.ui.trash_dialog import TrashDialog
 from quiz_reporter.ui.workers import TaskRunner
 
@@ -228,6 +229,8 @@ class AppController(QObject):
         if info is not None:
             kind = "상세 리포트" if info.summary.detailed else "기본 리포트"
             detail = f"\n{info.summary.students}명 · 평균 {info.summary.average:.1f} / {info.summary.maximum} · {kind}"
+            if info.summary.flagged:
+                detail += f"\n학번을 확인할 학생이 {info.summary.flagged}명 있습니다."
         box = QMessageBox(self.window)
         box.setWindowTitle("퀴즈 리포터")
         box.setIcon(QMessageBox.Icon.Information)
@@ -238,6 +241,9 @@ class AppController(QObject):
         report = box.addButton("통합 리포트 열기", QMessageBox.ButtonRole.AcceptRole)
         singles = box.addButton("학생별 PDF 폴더", QMessageBox.ButtonRole.ActionRole)
         folder = box.addButton("퀴즈 폴더", QMessageBox.ButtonRole.ActionRole)
+        fix = None
+        if info is not None and info.summary.flagged:
+            fix = box.addButton("학번 고치기", QMessageBox.ButtonRole.ActionRole)
         box.addButton("닫기", QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is report:
@@ -246,6 +252,8 @@ class AppController(QObject):
             self.open_singles(entry.folder)
         elif box.clickedButton() is folder:
             self.open_folder(entry.folder)
+        elif fix is not None and box.clickedButton() is fix:
+            self.rebuild(entry.folder)
 
     # ----- one saved quiz ------------------------------------------------------------------
 
@@ -259,7 +267,7 @@ class AppController(QObject):
         if bundle is None or not bundle.is_file():
             self._warn(
                 "리포트 열기",
-                "리포트 파일이 없습니다. 채점 이력에서 '문항표 바꿔 다시 만들기'로 다시 만드세요.",
+                "리포트 파일이 없습니다. 채점 이력에서 '고쳐서 다시 만들기'로 다시 만드세요.",
             )
             return
         self._open(str(bundle))
@@ -270,7 +278,7 @@ class AppController(QObject):
         if singles is None or not singles.is_dir():
             self._warn(
                 "학생별 PDF",
-                "학생별 PDF가 없습니다. 채점 이력에서 '문항표 바꿔 다시 만들기'로 다시 만드세요.",
+                "학생별 PDF가 없습니다. 채점 이력에서 '고쳐서 다시 만들기'로 다시 만드세요.",
             )
             return
         self._open(str(singles))
@@ -286,24 +294,23 @@ class AppController(QObject):
     def rebuild(self, folder: str) -> None:
         opened = self.store.open(folder)
         if isinstance(opened, Err):
-            self._warn("문항표 바꿔 다시 만들기", reason_of(opened))
+            self._warn(REBUILD_TITLE, reason_of(opened))
             return
-        quiz = opened.value
-        dialog = BankDialog(quiz.info.name, quiz.responses, self.window)
-        if not dialog.exec() or dialog.bank is None:
+        dialog = RebuildDialog(opened.value, self.window)
+        if not dialog.exec():
             return
-        bank = dialog.bank
+        changes = dialog.changes
 
         def done(result: object) -> None:
             if isinstance(result, Err):
-                self._warn("문항표 바꿔 다시 만들기", reason_of(result))
+                self._warn(REBUILD_TITLE, reason_of(result))
                 return
             assert isinstance(result, Ok)
             self.refresh()
             self.window.quiz_list_page.select_folder(folder)
             self._finished(result.value, "리포트를 다시 만들었습니다")
 
-        if self.runner.run(lambda: self.store.replace_bank(folder, bank), done):
+        if self.runner.run(lambda: self.store.rebuild(folder, changes), done):
             self.window.set_busy("리포트를 다시 만드는 중입니다…")
 
     def delete(self, folder: str) -> None:

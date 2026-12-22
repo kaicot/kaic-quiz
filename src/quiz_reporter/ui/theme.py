@@ -218,6 +218,15 @@ def stylesheet() -> str:
         }}
         QLabel#tileBadge[role="basic"] {{ background: {t.window}; color: {t.muted}; }}
 
+        /* ---- tabs ---- */
+        QTabWidget::pane {{ border: 1px solid {t.border}; }}
+        QTabBar::tab {{
+            background: transparent; color: {t.muted}; border: 0;
+            border-bottom: 3px solid transparent; padding: 8px 16px; font-weight: 600;
+        }}
+        QTabBar::tab:hover {{ color: {t.primary}; }}
+        QTabBar::tab:selected {{ color: {t.primary}; border-bottom-color: {t.primary}; }}
+
         /* ---- tables ---- */
         QTableWidget, QTableView {{
             gridline-color: {t.border}; alternate-background-color: {t.window}; padding: 0;
